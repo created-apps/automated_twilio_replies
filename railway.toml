@@ -1,0 +1,31 @@
+# Railway deployment config.
+#
+# Runs the poller once an hour as a Railway cron job: the container starts,
+# `node index.js poll` makes one pass over the last LOOKBACK_MINUTES and exits.
+# Keep LOOKBACK_MINUTES = 60 so each run covers exactly the hour since the last
+# one -- no gap, no overlap.
+#
+# Set these as service variables in the Railway dashboard (not here -- they are
+# secrets): TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_NUMBER
+# Also set: CHANNEL=whatsapp (or sms), LOOKBACK_MINUTES=60
+#
+# Note: POLL_INTERVAL_SECONDS must stay unset or 0. A non-zero value makes the
+# process poll forever, which never exits and so never completes a cron run.
+#
+# To run the always-on webhook server instead of the hourly cron, drop
+# cronSchedule, set startCommand = "node index.js webhook" and
+# restartPolicyType = "ON_FAILURE".
+
+[build]
+builder = "NIXPACKS"
+
+[deploy]
+startCommand = "node index.js poll"
+
+# Top of every hour. Railway evaluates cron schedules in UTC; for an hourly
+# job that makes no difference, but it would for a daily one.
+cronSchedule = "0 * * * *"
+
+# Cron jobs are expected to exit. Restarting them would re-run the job.
+restartPolicyType = "NEVER"
+numReplicas = 1
