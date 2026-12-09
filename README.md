@@ -100,6 +100,17 @@ and a test run can't suppress a real one.
 Production runs do use `.replied-state.json`; delete it to let a sender be
 replied to again on the same IST day.
 
+## Two ways to run it
+
+**Webhook (default, recommended).** The process stays up and Twilio pushes each
+message to it as it arrives, so the reply is immediate. This is what
+`railway.toml` deploys. Needs a public URL.
+
+**Hourly cron.** The VM boots, makes one pass over the last hour and shuts down.
+Cheap and needs no URL, but nothing is listening between runs: a message at
+18:05 waits until the top of the next hour for its reply, and a run that fails
+loses that hour. Use it only if an always-on service isn't worth it to you.
+
 ## Hourly cron
 
 Poll mode is reactive — one pass answers whatever arrived in the last
@@ -140,26 +151,29 @@ an empty state file, so the dedupe there relies on the windows not overlapping
 
 ## Deploy to Railway
 
-`railway.toml` runs the poller as an **hourly cron job**
-(`cronSchedule = "0 * * * *"`, `restartPolicyType = "NEVER"`): the container
-starts, makes one pass and exits. Railway evaluates cron schedules in UTC,
-which is immaterial for an hourly job — the IST business-hours check is done in
-code, not by the scheduler.
+`railway.toml` runs the **webhook server** as an always-on service, so the
+process stays listening and replies land instantly.
+
+`GET /health` returns `{status, ist, open}` and is wired up as
+`healthcheckPath`, so Railway restarts the service if it stops answering
+instead of leaving a dead listener in place.
 
 ```
 railway up
 ```
 
-Then set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_NUMBER`,
-`CHANNEL` and `LOOKBACK_MINUTES=60` as service variables in the Railway
-dashboard (the credentials are secrets — don't put them in `railway.toml`).
+Then set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_NUMBER` and
+`CHANNEL` as service variables in the Railway dashboard (the credentials are
+secrets — don't put them in `railway.toml`). `PORT` is injected by Railway.
 
-No domain or `healthcheckPath` is needed: a cron job serves no HTTP.
+Generate a public domain for the service, then set that URL as the "when a
+message comes in" webhook, method `POST`, on your WhatsApp sender or Messaging
+Service in the Twilio console. Messages only reach the app once that is set —
+deploying alone does nothing.
 
-To run the always-on **webhook** server instead — instant replies, no polling
-delay — drop `cronSchedule`, set `startCommand = "node index.js webhook"` and
-`restartPolicyType = "ON_FAILURE"`, generate a public domain, and point your
-Twilio number's "A message comes in" webhook at it with `POST`.
+To switch back to the hourly cron: `startCommand = "node index.js poll"`,
+`cronSchedule = "0 * * * *"`, `restartPolicyType = "NEVER"`, and drop the
+healthcheck.
 
 ## Files
 

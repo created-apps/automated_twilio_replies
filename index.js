@@ -231,6 +231,17 @@ function handleIncoming({ from, now = new Date(), isOpen = isWithinBusinessHours
 
 function startWebhook(port = Number(process.env.PORT || 3000)) {
   const server = http.createServer((req, res) => {
+    // GET /health so Railway's healthcheck (and any uptime ping) can tell the
+    // process is alive and restart it if it isn't.
+    if (req.method === 'GET') {
+      const body = JSON.stringify({
+        status: 'ok',
+        ist: formatIst(new Date()),
+        open: isWithinBusinessHours(new Date()),
+      });
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(body);
+      return;
+    }
     if (req.method !== 'POST') {
       res.writeHead(405).end('Method Not Allowed');
       return;
